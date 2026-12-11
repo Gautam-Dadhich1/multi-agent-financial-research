@@ -47,15 +47,16 @@ class StoreTests(unittest.TestCase):
     def test_dedupes_filters_by_age_and_ranks_mentions(self):
         xml = rss(("Apple rises", "", "https://x.test/a", NOW),
                   ("Other news", "", "https://x.test/b", NOW),
+                  ("Chip maker news", "Works with Apple", "https://x.test/d", NOW),
                   ("Apple last week", "", "https://x.test/c", OLD))
         articles = feeds.parse_feed("AAPL", xml)
         with tempfile.TemporaryDirectory() as folder:
             store = Store(str(Path(folder) / "t.db"))
-            self.assertEqual(store.add(articles), 3)
+            self.assertEqual(store.add(articles), 4)
             self.assertEqual(store.add(articles), 0)
             titles = [a.title for a in store.recent("AAPL", "Apple", 48, 5)]
-            self.assertEqual(titles, ["Apple rises", "Other news"])
-            self.assertEqual(store.stats()["unique_published_in_window"], 2)
+            self.assertEqual(titles, ["Apple rises", "Chip maker news", "Other news"])
+            self.assertEqual(store.stats()["unique_published_in_window"], 3)
 
 
 class ReviewTests(unittest.TestCase):

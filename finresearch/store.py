@@ -32,7 +32,8 @@ class Store:
             return db.total_changes - before
 
     def recent(self, symbol: str, name: str, hours: int, limit: int) -> list[Article]:
-        """Recent articles, those naming the asset first, then newest first."""
+        """Recent articles: headline names the asset, then body does, then the rest.
+        Newest first within each group."""
         cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
         with self._connect() as db:
             rows = db.execute(
@@ -41,7 +42,10 @@ class Store:
                 (symbol, cutoff),
             ).fetchall()
         found = [Article(*row) for row in rows]
-        found.sort(key=lambda a: not mentions(a, symbol, name))  # stable sort
+        found.sort(  # stable sort
+            key=lambda a: (name.lower() not in a.title.lower(),
+                           not mentions(a, symbol, name))
+        )
         return found[:limit]
 
     def stats(self, hours: int = 24) -> dict:
