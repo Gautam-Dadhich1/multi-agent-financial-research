@@ -30,7 +30,10 @@ API:
     curl -X POST localhost:8000/ingest/AAPL
     curl -X POST localhost:8000/reports/AAPL
 
-Tests (no model or network needed): `uv run python -m unittest`
+Set `FINRESEARCH_MODEL` or `OLLAMA_URL` to change the model or server. The API has no
+authentication, so keep it on localhost.
+
+Tests (no model or network needed; also run by GitHub Actions): `uv run python -m unittest`
 
 ## Measured
 One run on 11 Dec 2026, 8 GB M1 MacBook Air with other work running.
@@ -58,7 +61,6 @@ one non-independent reader, so treat it as a rough guide.
 - Article text is untrusted; prompts tell the model to ignore instructions in it, which does not
   guarantee it will. Prompt injection has not been tested.
 - Not built: scheduling, authentication, rate limiting, deployment, price data, a web page.
-- CI is configured but has not run (the repository is not on GitHub yet).
 - Ingest volume was measured once; a daily total from repeated polling is not measured.
 - No manual-research baseline exists, so no time saving is claimed.
 - Feeds are for personal, non-commercial reading. Fetched articles and reports are not committed.
