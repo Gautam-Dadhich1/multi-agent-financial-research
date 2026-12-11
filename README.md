@@ -1,70 +1,64 @@
 # Multi-Agent Financial Research
 
-Turns recent Yahoo Finance headlines for a stock or crypto asset into a short,
-cited research note, using a local model through Ollama. No API keys.
+Collects market news for 56 assets and writes a short cited research note per asset, using
+only free tools and a local model. It is research tooling, **not investment advice**, and it
+places no trades.
 
-The output is machine-written and is not investment advice.
+**Stack:** Python, LangGraph, FastAPI, SQLite, Ollama (`qwen2.5:3b`)
 
 ## How it works
 
-```
-Yahoo Finance RSS -> SQLite -> summariser -> analyst <-> reviewer -> writer
-```
+    Yahoo Finance RSS -> SQLite -> summariser -> analyst <-> reviewer -> writer -> report
 
-The agents are wired with LangGraph. Summariser, analyst and writer are model
-prompts. The reviewer is plain code that rejects an insight if it:
-
-- cites an article id that does not exist,
-- states a figure that is not in the cited articles, or
-- reads as investment advice.
-
-Rejected insights go back to the analyst once. These checks catch some errors;
-they do not prove that a claim is true.
+- **Summariser, analyst, writer:** separate prompts to the local model.
+- **Reviewer:** plain code, not a model. It rejects insights with missing or invalid citations,
+  figures that are not in the cited text, or advice wording. Rejected insights go back to the
+  analyst once, then are dropped.
 
 ## Run
+Needs [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com).
 
-Needs Python 3.12+, [uv](https://docs.astral.sh/uv/) and
-[Ollama](https://ollama.com).
+    ollama pull qwen2.5:3b
+    uv run python -m finresearch ingest          # fetch news
+    uv run python -m finresearch report AAPL     # writes reports/AAPL.md
+    uv run python -m finresearch report          # all 56 assets, about an hour on an 8 GB M1
+    uv run python -m finresearch stats
 
-```bash
-ollama pull qwen2.5:3b
-uv sync
-uv run python -m finresearch ingest
-uv run python -m finresearch report AAPL NVDA
-```
+API:
 
-Reports are written to `reports/`. `uv run python -m finresearch stats` counts
-the stored articles. Set `FINRESEARCH_MODEL` or `OLLAMA_URL` to change the model
-or server.
+    uv run uvicorn finresearch.api:app
+    curl -X POST localhost:8000/ingest/AAPL
+    curl -X POST localhost:8000/reports/AAPL
 
-On an Apple M1 with 8 GB, one report with the default model took about 4.5
-minutes in a single trial.
+Tests (no model or network needed): `uv run python -m unittest`
 
-## HTTP API
+## Measured
+One run on 11 Dec 2026, 8 GB M1 MacBook Air with other work running.
 
-```bash
-uv run uvicorn finresearch.api:app
-```
+| What | Result |
+|---|---|
+| Feed items fetched, 56 assets, 9.9 s | 1,036 |
+| Unique articles among them | 871 |
+| Unique articles published in the previous 24 h | 618 |
+| Items actually read by the model (up to 8 per asset, last 48 h) | 442 |
+| Assets with at least one insight | 46 of 56 |
+| Insights kept / rejected after one retry | 141 / 17 |
+| Median time per report / all 56 | 47 s / 56 min |
 
-| Request | Does |
-| --- | --- |
-| `GET /health` | Status and article counts |
-| `POST /ingest/{symbol}` | Fetch news for one asset |
-| `POST /reports/{symbol}?hours=48` | Write a report from stored articles |
+**Accuracy spot check:** I (the AI assistant that built this) compared 20 randomly sampled
+insights with their cited headline and description. 14 were supported and on topic, 5 added or
+changed meaning, and 1 was accurate but about another company. This is a small sample judged by
+one non-independent reader, so treat it as a rough guide.
 
-The API has no authentication; keep it on localhost.
-
-## Tests
-
-```bash
-uv run python -m unittest
-```
-
-The tests inject a fake model, so they need neither Ollama nor the network.
-
-## Limitations
-
-- A fixed list of assets (`finresearch/symbols.py`)
-- Only the headline and feed summary are read, not the full article
-- Relevance is decided by matching the company name or ticker
-- Output quality is not evaluated against a labelled set
+## Limits
+- The reviewer checks citations and figures, not meaning. Observed errors include crediting one
+  company's product to another and inventing a cause for a price fall.
+- Only the headline and short feed description are read, never the full article.
+- One news source. Its feeds include stories that are mostly about other companies.
+- Article text is untrusted; prompts tell the model to ignore instructions in it, which does not
+  guarantee it will. Prompt injection has not been tested.
+- Not built: scheduling, authentication, rate limiting, deployment, price data, a web page.
+- CI is configured but has not run (the repository is not on GitHub yet).
+- Ingest volume was measured once; a daily total from repeated polling is not measured.
+- No manual-research baseline exists, so no time saving is claimed.
+- Feeds are for personal, non-commercial reading. Fetched articles and reports are not committed.
